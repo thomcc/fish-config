@@ -1,4 +1,13 @@
 # Defined in - @ line 1
-function l --description 'alias l=exa -lah'
-	lsd -lah $argv;
+if type -q lsd
+	function l --description 'alias l=lsd -liah'
+        lsd -liah $argv;
+	end
+else
+    if status is-interactive
+    	echo "[warning]: `lsd` not installed" 1>&2
+    end
+	function l --description 'alias l=command ls -liah'
+        command ls -liah $argv;
+	end
 end

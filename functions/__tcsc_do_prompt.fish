@@ -76,26 +76,32 @@ end
 
 # Prompt builders
 function __tcsc_prompt_segment -d 'Draw prompt segment' -a head fg bg
+    set -l tcsc_set_fg_bg
+    if test -n "$fg"
+        set tcsc_set_fg_bg "$(set_color $fg -b $bg)"
+    else
+        set tcsc_set_fg_bg "$(set_color -b $bg)"
+    end
     if test "$tcsc_prompt_dir" = l
         if not set -q tcsc_prompt_head
             set -g tcsc_prompt_head $head
-            set_color $fg -b $bg
+            printf "%s" "$tcsc_set_fg_bg"
         else
             if test "$tcsc_current_background" != "$bg"
-                printf "%s%s%s" (set_color $tcsc_current_background -b $bg) $tcsc_separator_full (set_color $fg -b $bg)
+                printf "%s%s%s" "$(set_color $tcsc_current_background -b $bg)" "$tcsc_separator_full" "$tcsc_set_fg_bg"
             else
-                printf "%s%s" (set_color $fg -b $bg) $tcsc_separator_thin
+                printf "%s%s" "$tcsc_set_fg_bg" "$tcsc_separator_thin"
             end
         end
     else
         if not set -q tcsc_prompt_head
             set -g tcsc_prompt_head $head
-            printf "%s%s%s" (set_color $bg) $tcsc_separator_full (set_color $fg -b $bg)
+            printf "%s%s%s" "$(set_color $bg)" "$tcsc_separator_full" "$tcsc_set_fg_bg"
         else
             if test "$tcsc_current_background" != "$bg"
-                printf "%s%s%s" (set_color $bg) $tcsc_separator_full (set_color $fg -b $bg)
+                printf "%s%s%s" "$(set_color $bg)" "$tcsc_separator_full" "$tcsc_set_fg_bg"
             else
-                printf "%s%s" (set_color $fg -b $bg) $tcsc_separator_thin
+                printf "%s%s" "$tcsc_set_fg_bg" "$tcsc_separator_thin"
             end
         end
     end
@@ -201,10 +207,86 @@ function __tcsc_prompt_cwd -d "Write out current working directory"
     printf " %s " (prompt_pwd)
 end
 
+function __tcsc_prompt_jj_impl
+    command jj log --ignore-working-copy --no-graph -r @ -T "
+        separate(
+            \" \",
+            bookmarks.join(\", \"),
+            coalesce(
+                if(
+                    description.len() == 0 && empty,
+                    surround(
+                        label(\"empty\",
+                            concat(
+                                \"new on \",
+                                if(parents.len() > 1, parents.len() ++ \": \"),
+                            )
+                        ),
+                        \"\",
+                        concat(
+                            coalesce(
+                                label(\"bookmark\",
+                                    truncate_end(
+                                        20,
+                                        parents.filter(|c| c.bookmarks().len() > 0).map(|c| c.bookmarks()).join(\", \"),
+                                        \"…\"
+                                    )
+                                ),
+                                parents.map(|c| format_short_change_id_with_hidden_and_divergent_info(c)).join(\", \"),
+                            )
+                        )
+                    )
+                ),
+                separate(
+                    \" \",
+                    coalesce(
+                        surround(
+                            \"\\\"\",
+                            \"\\\"\",
+                            if(
+                                description.first_line().substr(0, 24).starts_with(description.first_line()),
+                                description.first_line().substr(0, 24),
+                                description.first_line().substr(0, 23) ++ \"…\"
+                            )
+                        ),
+                        label(if(empty, \"empty\"), description_placeholder)
+                    ),
+                    change_id.shortest(),
+                    if(conflict, label(\"conflict\", \"$tcsc_icon_conflicted\")),
+                    if(empty && description.len() > 0, label(\"empty\", \"∅\")),
+                    if(divergent, \"⇕\"),
+                    if(hidden, \"\"),
+                )
+            ),
+        )
+    "
+end
+
+function __tcsc_prompt_jj -d "Write out jj prompt"
+    type -q jj; or return 1;
+    if not command jj root &>/dev/null
+        return 1
+    end
+    if set -g tcsc_jj_status "$(__tcsc_prompt_jj_impl 2> /dev/null)"
+        __tcsc_prompt_segment jj "" "$tcsc_color_git_clean"
+        # if set -q tcsc_no_counters
+        #     printf " %s%s%s" (__tcsc_git_branch_name)\
+        #     (__tcsc_remove_count (__tcsc_git_divergence))\
+        #     (__tcsc_remove_count (__tcsc_git_flags))
+        # else
+        printf " %s" "$tcsc_jj_status"
+        # end
+    end
+end
+
 function __tcsc_prompt_git -d "Write out the git prompt"
     # Skip if git is not installed
     type -q git; or return 1
-
+    if type -q jj
+        if command jj root &>/dev/null
+            return 1;
+        end
+    end
     function __tcsc_git_branch_name -d 'Get branch name'
         if string match --regex 'no branch' "$tcsc_git_status" >/dev/null
             # Not on a branch

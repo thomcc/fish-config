@@ -31,12 +31,23 @@ if test "$THIS_MACHINE_NEEDS_GPG_TTY"
     set -gx GPG_TTY (tty)
 end
 
-if test "Darwin" = "$(uname -s)"
-    if not contains -- "/usr/local/bin" $PATH
-        set PATH $PATH "/usr/local/bin"
-    end
-end
+# if test "Darwin" = "$(uname -s)"
+    # if not contains -- "/usr/local/bin" $PATH
+    #     set PATH $PATH "/usr/local/bin"
+    # end
+# end
 
-set -gx WASMTIME_HOME "$HOME/.wasmtime"
+# set -gx WASMTIME_HOME "$HOME/.wasmtime"
 
-string match -r ".wasmtime" "$PATH" > /dev/null; or set -gx PATH "$WASMTIME_HOME/bin" $PATH
+#string match -r ".wasmtime" "$PATH" > /dev/null; or set -gx PATH "$WASMTIME_HOME/bin" $PATH
+
+
+# BEGIN opam configuration
+# This is useful if you're using opam as it adds:
+#   - the correct directories to the PATH
+#   - auto-completion for the opam binary
+# This section can be safely removed at any time if needed.
+# test -r '/Users/thom/.opam/opam-init/init.fish' && source '/Users/thom/.opam/opam-init/init.fish' > /dev/null 2> /dev/null; or true
+# END opam configuration
+
+#set -x N_PREFIX "$HOME/n"; contains "$N_PREFIX/bin" $PATH; or set -a PATH "$N_PREFIX/bin"  # Added by n-install (see http://git.io/n-install-repo).
