@@ -1,4 +1,3 @@
 function 1pw --wraps=op --description 'alias 1pw=op'
-  op $argv
-        
+    op $argv
 end

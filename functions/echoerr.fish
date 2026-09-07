@@ -1,4 +1,4 @@
 # Defined interactively
 function echoerr
-    echo $argv >&2
+    echo $argv 1>&2
 end
