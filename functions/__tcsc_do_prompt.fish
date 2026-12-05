@@ -280,6 +280,80 @@ function __tcsc_prompt_jj -d "Write out jj prompt"
     end
 end
 
+function __tcsc_prompt_fossil -d "Write out the Fossil prompt"
+    command -q fossil || return
+    set -l branch (command fossil branch current 2>/dev/null) || return
+    set -l unknown
+    set -l changes (command fossil changes --differ --merge --classify 2>/dev/null) || set unknown 1
+    set -l checkout (command fossil info 2>/dev/null | string match -rg '^checkout:\s+([0-9a-f]+)\s')
+    set -l state (command fossil sql --readonly -init /dev/null -list -noheader "
+        WITH current(rid) AS (SELECT symbolic_name_to_rid('$checkout')),
+        branch_tags AS (
+            SELECT rid, value FROM tagxref WHERE tagid = (SELECT tagid FROM tag WHERE tagname = 'branch')
+        ), tips AS (
+            SELECT leaf.rid FROM leaf JOIN branch_tags USING (rid)
+            WHERE value = (SELECT value FROM branch_tags JOIN current USING (rid))
+              AND NOT EXISTS (SELECT 1 FROM tagxref WHERE rid = leaf.rid AND tagtype > 0
+                              AND tagid = (SELECT tagid FROM tag WHERE tagname = 'closed'))
+        ), path(rid, steps) AS (
+            SELECT rid, 0 FROM tips WHERE (SELECT count(*) FROM tips) = 1
+            UNION ALL
+            SELECT pid, steps + 1 FROM path JOIN plink ON cid = path.rid AND isprim
+            JOIN branch_tags AS parent ON parent.rid = pid
+            WHERE path.rid != (SELECT rid FROM current)
+              AND parent.value = (SELECT value FROM branch_tags JOIN current USING (rid))
+        )
+        SELECT '???' WHERE (SELECT rid FROM current) IS NULL
+        UNION ALL SELECT 'fork' WHERE (SELECT count(*) FROM tips) > 1
+        UNION ALL SELECT steps FROM path JOIN current USING (rid) WHERE steps > 0;
+    " 2>/dev/null) || set unknown 1
+
+    set -l icon \U000F00B9
+    if set -q NOICONFONT
+        set icon '[F]'
+    end
+    set -l flags
+    if test "$state" = '???' || ! set -q checkout[1]
+        set unknown 1
+    else if test "$state" = fork
+        set -a flags fork
+    else if test -n "$state"
+        set -a flags "$tcsc_icon_behind$state"
+    end
+    if test -n "$unknown"
+        set -a flags '???'
+    end
+    set -l bg $tcsc_color_git_clean
+    set -l fg $tcsc_text_dark
+    if set -q changes[1]
+        set bg $tcsc_color_git_dirty
+        set -l kinds (string replace -r '\s.*' '' -- $changes)
+        if contains MERGED_WITH $kinds || contains INTEGRATE $kinds
+            set -a flags merge
+        end
+        if contains CHERRYPICK $kinds
+            set -a flags pick
+        end
+        if contains BACKOUT $kinds
+            set -a flags backout
+        end
+        if contains EXTRA $kinds
+            set -a flags $tcsc_icon_untracked
+        end
+        if string match -qrv '^(EXTRA|MERGED_WITH|INTEGRATE|CHERRYPICK|BACKOUT|CONFLICT)$' -- $kinds
+            set -a flags $tcsc_icon_modified
+        end
+        if contains CONFLICT $kinds
+            set -a flags $tcsc_icon_conflicted
+            set bg $tcsc_color_git_conflict
+            set fg $tcsc_text_light
+        end
+    end
+    __tcsc_prompt_segment fossil $fg $bg
+    printf ' %s' "$icon" "$branch" $flags
+    printf ' '
+end
+
 function __tcsc_prompt_git -d "Write out the git prompt"
     # Skip if git is not installed
     command -q git; or return 1
