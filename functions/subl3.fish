@@ -23,5 +23,9 @@ function subl3 --description 'alias subl3=code'
             set args $workspaces[1]
         end
     end
-    code $args
+    if command -q code-insiders
+        code-insiders $args
+    else
+        code $args
+    end
 end
