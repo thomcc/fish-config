@@ -157,7 +157,7 @@ function __tcsc_prompt_venv -d "Write out virtual environment prompt"
 end
 
 function __tcsc_prompt_rust -d "Write out rust version prompt"
-    if type -q cargo && cargo locate-project &>/dev/null
+    if command -q cargo && cargo locate-project &>/dev/null
         if set -l match (string match -r -- '^cargo (.*?) \(.*?\)' (cargo --version 2> /dev/null))
             __tcsc_prompt_segment rust $tcsc_text_dark $tcsc_color_rust_version
             printf "%s %s " "$tcsc_icon_rust" "$match[2]"
@@ -263,7 +263,8 @@ function __tcsc_prompt_jj_impl
 end
 
 function __tcsc_prompt_jj -d "Write out jj prompt"
-    type -q jj; or return 1;
+    # this is awful. needs rewriting if I ever start using jj
+    command -q jj; or return 1;
     if not command jj root &>/dev/null
         return 1
     end
@@ -281,11 +282,20 @@ end
 
 function __tcsc_prompt_git -d "Write out the git prompt"
     # Skip if git is not installed
-    type -q git; or return 1
-    if type -q jj
+    command -q git; or return 1
+    if command -q jj
+        # Basically every jj repo is also a git repo, but the git repo status is just
+        # nonsense internal impl detail stuff (or it seems like it, IDK). Our jj
+        # prompt kinda sucks, but it's worse if we also include confusing git info,
+        # so just bail if it's a jj repo. Arguably we should call __tcsc_prompt_jj
+        # here, then I wouldn't have to include both in the actual prompt
+        # invocation. But in theory some jj repos could use different storage
+        # backends (I think? Maybe?) and that would be broken. Not that it really
+        # matters.
         if command jj root &>/dev/null
             return 1;
         end
+        # if jj isn't installed, should I look for `.jj`? ... eh, doesn't matter...
     end
     function __tcsc_git_branch_name -d 'Get branch name'
         if string match --regex 'no branch' "$tcsc_git_status" >/dev/null
